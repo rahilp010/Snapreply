@@ -182,11 +182,17 @@ async function buildAll() {
       scripts: ['background/service-worker.js'],
       type: 'module',
     };
-    // Firefox MV3 requires an explicit add-on ID in browser_specific_settings.gecko
+    // Firefox MV3 requires an explicit add-on ID and data_collection_permissions in browser_specific_settings.gecko
     manifest.browser_specific_settings = {
       gecko: {
         id: 'snapreply@snapreply.app',
-        strict_min_version: '112.0',
+        strict_min_version: '140.0',
+        data_collection_permissions: {
+          required: ['authenticationInfo', 'personalCommunications'],
+        },
+      },
+      gecko_android: {
+        strict_min_version: '142.0',
       },
     };
     fs.writeFileSync(manifestDistPath, JSON.stringify(manifest, null, 2));

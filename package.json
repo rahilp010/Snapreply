@@ -2,6 +2,7 @@
   "name": "snapreply",
   "version": "1.2.0",
   "description": "SnapReply - Context-aware AI writing companion Chrome extension",
+  "author": "Rahil Patel",
   "type": "module",
   "scripts": {
     "dev": "vite",

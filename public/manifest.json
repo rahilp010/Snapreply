@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "SnapReply — AI Reply & Writing Companion",
-  "version": "1.0.0",
+  "author": "Rahil Patel",
+  "version": "1.2.0",
   "description": "Context-aware AI writing companion. Draft intelligent replies, rewrites, explanations, and summaries without leaving your tab.",
   "icons": {
     "16": "icons/icon16.png",
@@ -29,8 +30,12 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content/content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content/content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
@@ -64,7 +69,9 @@
         "icons/*",
         "onboarding/index.html"
       ],
-      "matches": ["<all_urls>"]
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }
