@@ -8,7 +8,7 @@ export async function anthropicGenerate(req: GenerateRequest, settings: UserSett
     throw new Error('Anthropic API Key is missing. Please add your API key in SnapReply Settings.');
   }
 
-  const model = settings.selectedModels.anthropic || 'claude-3-5-haiku-20241022';
+  const model = (settings.selectedModels.anthropic || 'claude-3-5-haiku-20241022').trim();
   const { systemPrompt, userPrompt } = buildPrompt(req);
 
   const response = await fetch('https://api.anthropic.com/v1/messages', {

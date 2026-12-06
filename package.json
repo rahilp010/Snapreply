@@ -1,15 +1,18 @@
 {
   "name": "snapreply",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "SnapReply - Context-aware AI writing companion Chrome extension",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "node scripts/generate-icons.js && node scripts/build.js",
+    "build:firefox": "node scripts/generate-icons.js && node scripts/build.js --firefox",
+    "build:all": "node scripts/generate-icons.js && node scripts/build.js && node scripts/build.js --firefox",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@rahilp010/custom-control": "^1.2.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",

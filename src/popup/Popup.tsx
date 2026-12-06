@@ -11,10 +11,10 @@ import {
   Trash2,
   Languages,
   MessageSquareQuote,
-  Pencil,
-  FileText,
-  HelpCircle,
-  Scissors,
+  // Pencil,
+  // FileText,
+  // HelpCircle,
+  // Scissors,
   AlertCircle,
   CheckCircle2,
   ArrowRight,
@@ -38,12 +38,23 @@ import {
   getHistory,
   addHistoryItem,
   clearHistory,
+  isSnapyProvider,
+  DailyTrialStatus,
 } from '../shared/storage';
+import {
+  isSupabaseConfigured,
+  getAuthSession,
+  getSupabaseDailyTrialStatus,
+  SupabaseUserSession,
+} from '../shared/supabase';
 import { SUPPORTED_LANGUAGES, isQuestionText } from '../shared/prompts';
 import { generateContent } from '../shared/providers';
 import { copyToClipboard } from '../shared/utils/clipboard';
 import { ChromaticOrb } from '../shared/components/ChromaticOrb';
 import { ModelBadge } from '../shared/components/ModelIcon';
+import { SelectPicker } from '../shared/components/CustomControls';
+import { SnapyAuthCard } from '../shared/components/SnapyAuthCard';
+import { TrialResetTimer } from '../shared/components/TrialResetTimer';
 
 declare const chrome: any;
 
@@ -55,7 +66,7 @@ export const PopupApp: React.FC = () => {
   const [contextText, setContextText] = useState('');
   const [action, setAction] = useState<SnapReplyAction>('reply');
   const [tone, setTone] = useState<TonePreset>('friendly');
-  const [length, setLength] = useState<ResponseLength>('balanced');
+  const [length, setLength] = useState<ResponseLength>('short');
   const [language, setLanguage] = useState('Auto');
   const [userIntent, setUserIntent] = useState('');
   const [isToneMenuOpen, setIsToneMenuOpen] = useState(false);
@@ -67,8 +78,11 @@ export const PopupApp: React.FC = () => {
   const [hasInserted, setHasInserted] = useState(false);
   const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
 
-  // History state
+  // History & Snapy Supabase Auth/Trial state
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
+  const [trialStatus, setTrialStatus] = useState<DailyTrialStatus | null>(null);
+  const [authSession, setAuthSession] = useState<SupabaseUserSession | null>(null);
+  const [isBackendReady, setIsBackendReady] = useState(false);
   const [inlineApiKey, setInlineApiKey] = useState('');
   const toneMenuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -92,16 +106,29 @@ export const PopupApp: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isToneMenuOpen]);
 
+  const refreshAuthAndTrial = async () => {
+    const ready = await isSupabaseConfigured();
+    setIsBackendReady(ready);
+    const session = await getAuthSession();
+    setAuthSession(session);
+    if (ready && session) {
+      getSupabaseDailyTrialStatus().then(setTrialStatus).catch(() => setTrialStatus(null));
+    } else {
+      setTrialStatus(null);
+    }
+  };
+
   useEffect(() => {
     getSettings().then((s) => {
       setSettings(s);
       setTone(s.defaultTone || 'friendly');
-      setLength(s.defaultLength || 'balanced');
+      setLength(s.defaultLength || 'short');
       setLanguage(s.defaultLanguage || 'Auto');
       detectSelection(s);
     });
 
     loadHistory();
+    refreshAuthAndTrial();
   }, []);
 
   // Four-tier selection detection + question auto-answer
@@ -222,7 +249,7 @@ export const PopupApp: React.FC = () => {
     try {
       const isQ = isQuestionText(context);
       const req: GenerateRequest = {
-        action: isQ ? 'reply' : action,
+        action: action === 'translate' ? 'translate' : isQ ? 'reply' : action,
         selectedText: context,
         userIntent: (overrideIntent !== undefined ? overrideIntent : userIntent).trim() || undefined,
         tone,
@@ -258,6 +285,9 @@ export const PopupApp: React.FC = () => {
       setErrorMsg(msg);
     } finally {
       setIsLoading(false);
+      if (isSnapyProvider(currentSettings.provider)) {
+        getSupabaseDailyTrialStatus().then(setTrialStatus).catch(() => {});
+      }
     }
   };
 
@@ -290,7 +320,7 @@ export const PopupApp: React.FC = () => {
             tab.id,
             { type: 'INSERT_TEXT', payload: { text: resultText } },
             (res: any) => {
-              if (res?.success) {
+              if (!chrome.runtime.lastError && res?.success) {
                 setHasInserted(true);
                 setToastMsg({ text: 'Inserted draft into webpage field!', type: 'success' });
                 setTimeout(() => setHasInserted(false), 2000);
@@ -661,14 +691,14 @@ export const PopupApp: React.FC = () => {
             />
           </div>
 
-          {/* 3. Action Grid (3-Button Grid without horizontal scroll) */}
-          <div className="grid grid-cols-3 gap-1.5 shrink-0 select-none">
+          {/* 3. Action Grid (Reply & Translate) */}
+          <div className="grid grid-cols-2 gap-1.5 shrink-0 select-none">
             {[
               { id: 'reply', label: 'Reply', icon: MessageSquareQuote },
-              { id: 'rewrite', label: 'Rewrite', icon: Pencil },
-              { id: 'shorten', label: 'Shorten', icon: Scissors },
-              { id: 'summarize', label: 'Summarize', icon: FileText },
-              { id: 'explain', label: 'Explain', icon: HelpCircle },
+              // { id: 'rewrite', label: 'Rewrite', icon: Pencil },
+              // { id: 'shorten', label: 'Shorten', icon: Scissors },
+              // { id: 'summarize', label: 'Summarize', icon: FileText },
+              // { id: 'explain', label: 'Explain', icon: HelpCircle },
               { id: 'translate', label: 'Translate', icon: Languages },
             ].map((act) => {
               const Icon = act.icon;
@@ -694,7 +724,7 @@ export const PopupApp: React.FC = () => {
           <div className="flex items-center justify-between gap-2 py-0.5 shrink-0 select-none">
             {/* Length Selector */}
             <div className="flex gap-0.5 p-0.5 bg-white/[0.05] rounded-full border border-white/[0.08]">
-              {(['short', 'balanced', 'detailed'] as ResponseLength[]).map((len) => (
+              {(['short', 'balanced' /* , 'detailed' */] as ResponseLength[]).map((len) => (
                 <button
                   key={len}
                   onClick={() => setLength(len)}
@@ -768,17 +798,14 @@ export const PopupApp: React.FC = () => {
                   <Languages className="w-3 h-3 text-cyan-300" />
                   Target Language
                 </span>
-                <select
+                <SelectPicker
                   value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  className="text-xs bg-black/80 border border-white/15 rounded-full px-2.5 py-0.5 text-white focus:outline-hidden cursor-pointer"
-                >
-                  {SUPPORTED_LANGUAGES.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setLanguage}
+                  options={SUPPORTED_LANGUAGES.map((l) => ({ value: l, label: l }))}
+                  searchable
+                  size="sm"
+                  align="right"
+                />
               </div>
             </div>
           )}
@@ -827,15 +854,42 @@ export const PopupApp: React.FC = () => {
 
             {/* Error Message */}
             {errorMsg && (
-              <div className="py-1.5 px-3 text-[11px] text-rose-200 bg-rose-950/70 rounded-full border border-rose-500/40 mt-1.5 flex items-center gap-1.5 shrink-0 sr-toast-anim">
-                <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                <span className="truncate">{errorMsg}</span>
+              <div className="py-1.5 px-3 text-[11px] text-rose-200 bg-rose-950/70 rounded-2xl border border-rose-500/40 mt-1.5 flex items-center justify-between gap-2 shrink-0 sr-toast-anim">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <span className="truncate">{errorMsg}</span>
+                </div>
+                {settings && isSnapyProvider(settings.provider) && trialStatus?.isBlocked && (
+                  <TrialResetTimer
+                    onMidnightReset={refreshAuthAndTrial}
+                    className="text-[10px] text-amber-300 shrink-0"
+                    prefix="Back in"
+                  />
+                )}
               </div>
             )}
 
             {/* 5. Adaptive Bottom Workspace */}
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-              {resultText ? (
+              {settings && isSnapyProvider(settings.provider) && (!isBackendReady || !authSession) ? (
+                <div className="flex-1 min-h-0 overflow-y-auto sr-thin-scroll">
+                  <SnapyAuthCard
+                    compact
+                    session={authSession}
+                    trialStatus={trialStatus}
+                    isBackendReady={isBackendReady}
+                    onAuthChange={(nextSession) => {
+                      setAuthSession(nextSession);
+                      if (nextSession) {
+                        getSupabaseDailyTrialStatus().then(setTrialStatus).catch(() => {});
+                      } else {
+                        setTrialStatus(null);
+                      }
+                    }}
+                    onOpenSettings={openOptions}
+                  />
+                </div>
+              ) : resultText ? (
                 /* Result Preview Card */
                 <div className="flex-1 min-h-0 flex flex-col justify-between bg-white/[0.04] border border-white/[0.1] rounded-2xl p-2.5 sr-draft-anim select-text">
                   <div className="flex items-center justify-between text-[11px] text-white/50 pb-1 select-none shrink-0">
@@ -936,9 +990,31 @@ export const PopupApp: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Bottom Shortcut Chip */}
+                  {/* Bottom Shortcut & Trial Chip */}
                   <div className="pt-2 flex items-center justify-between border-t border-white/[0.06] text-[10px] text-white/40">
-                    <span>Quick Shortcut</span>
+                    {settings && isSnapyProvider(settings.provider) && trialStatus ? (
+                      trialStatus.isBlocked ? (
+                        <div className="flex items-center gap-2 min-w-0">
+                          <TrialResetTimer
+                            onMidnightReset={refreshAuthAndTrial}
+                            className="text-amber-300 font-medium"
+                            prefix="Credits back in"
+                          />
+                          <button
+                            onClick={openOptions}
+                            className="text-rose-300 hover:text-rose-200 font-medium cursor-pointer underline shrink-0"
+                          >
+                            Add Key
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-purple-300/90 font-medium">
+                          Snapy Trial: {trialStatus.remaining}/{trialStatus.limit} left today
+                        </span>
+                      )
+                    ) : (
+                      <span>Quick Shortcut</span>
+                    )}
                     <span className="px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.07] text-white/60 font-mono">
                       Alt + Shift + R
                     </span>

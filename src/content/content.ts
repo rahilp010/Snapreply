@@ -8,6 +8,7 @@ import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { getSelectionInfo } from './selection';
 import { insertTextSafely } from './insertion';
+import { registerEditableFocusTracker } from './editable-detection';
 import { getSettings, onSettingsChanged } from '../shared/storage';
 import { UserSettings, ExtensionMessage } from '../shared/types';
 import { QuickActionBubble } from './overlay/QuickActionBubble';
@@ -223,6 +224,8 @@ class SnapReplyContentApp {
   }
 
   private attachEventListeners() {
+    registerEditableFocusTracker();
+
     // Continuously capture selection on change, mouseup, and keyboard selection
     const recordSelection = () => {
       const info = getSelectionInfo();

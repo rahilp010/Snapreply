@@ -8,7 +8,7 @@ export async function openAIGenerate(req: GenerateRequest, settings: UserSetting
     throw new Error('OpenAI API Key is missing. Please add your API key in SnapReply Settings.');
   }
 
-  const model = settings.selectedModels.openai || 'gpt-4o-mini';
+  const model = (settings.selectedModels.openai || 'gpt-4o-mini').trim();
   const { systemPrompt, userPrompt } = buildPrompt(req);
 
   const response = await fetch('https://api.openai.com/v1/chat/completions', {

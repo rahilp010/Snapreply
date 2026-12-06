@@ -177,6 +177,7 @@ export const ModelIcon: React.FC<{
       return <ClaudeIcon size={size} className={className} />;
     case 'custom':
       return <CustomAIIcon size={size} className={className} />;
+    case 'snapy':
     case 'mock':
     default:
       return <DemoAIIcon size={size} className={className} />;
@@ -233,12 +234,13 @@ export function getProviderInfo(provider?: ProviderType | string, modelName?: st
         pillGlow: 'hover:shadow-[0_0_12px_rgba(59,130,246,0.22)]',
         accentBg: 'bg-blue-500/10',
       };
+    case 'snapy':
     case 'mock':
     default:
       return {
-        name: 'Demo Engine',
-        model: 'Built-in Beta',
-        fullTitle: 'Built-in Demo Engine (Offline Mode)',
+        name: 'Snapy AI',
+        model: 'Free Trial (5/day)',
+        fullTitle: 'Snapy AI • Free Trial (5 messages/day)',
         pillBorder: 'border-purple-300/25 hover:border-purple-300/50',
         pillGlow: 'hover:shadow-[0_0_12px_rgba(192,132,252,0.22)]',
         accentBg: 'bg-purple-500/10',

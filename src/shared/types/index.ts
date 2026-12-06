@@ -21,7 +21,7 @@ export type TonePreset =
 
 export type ResponseLength = 'short' | 'balanced' | 'detailed';
 
-export type ProviderType = 'mock' | 'nararouter' | 'openai' | 'gemini' | 'anthropic' | 'custom';
+export type ProviderType = 'snapy' | 'mock' | 'nararouter' | 'openai' | 'gemini' | 'anthropic' | 'custom';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -44,6 +44,7 @@ export interface UserSettings {
   };
   defaultTone: TonePreset;
   defaultLength: ResponseLength;
+  lengthDefaultMigratedV1?: boolean;
   defaultLanguage: string;
   customTonePrompt: string;
   theme: ThemeMode;

@@ -27,11 +27,22 @@ import {
   getSettings,
   saveSettings,
   clearAllLocalData,
+  isSnapyProvider,
+  DailyTrialStatus,
 } from '../shared/storage';
+import {
+  isSupabaseConfigured,
+  getAuthSession,
+  getSupabaseDailyTrialStatus,
+  SupabaseUserSession,
+} from '../shared/supabase';
 import { testProviderConnection, generateContent } from '../shared/providers';
+import { getDefaultModelForProvider } from '../shared/providers/models';
 import { SUPPORTED_LANGUAGES } from '../shared/prompts';
 import { ChromaticOrb } from '../shared/components/ChromaticOrb';
 import { ModelIcon } from '../shared/components/ModelIcon';
+import { SelectPicker, ToggleSwitch } from '../shared/components/CustomControls';
+import { SnapyAuthCard } from '../shared/components/SnapyAuthCard';
 
 type ActiveTab = 'providers' | 'preferences' | 'privacy' | 'shortcuts' | 'playground';
 
@@ -45,6 +56,11 @@ export const OptionsApp: React.FC = () => {
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string; model?: string } | null>(null);
 
+  // Snapy AI Supabase Auth state
+  const [isBackendReady, setIsBackendReady] = useState(false);
+  const [authSession, setAuthSession] = useState<SupabaseUserSession | null>(null);
+  const [trialStatus, setTrialStatus] = useState<DailyTrialStatus | null>(null);
+
   // Playground state
   const [testInput, setTestInput] = useState(
     'Hey, could we move our sync tomorrow from 2pm to 4pm? Let me know if that works for you!'
@@ -53,10 +69,23 @@ export const OptionsApp: React.FC = () => {
   const [testOutput, setTestOutput] = useState('');
   const [isPlaygroundRunning, setIsPlaygroundRunning] = useState(false);
 
+  const refreshSupabaseState = async () => {
+    const ready = await isSupabaseConfigured();
+    setIsBackendReady(ready);
+    const session = await getAuthSession();
+    setAuthSession(session);
+    if (ready && session) {
+      getSupabaseDailyTrialStatus().then(setTrialStatus).catch(() => setTrialStatus(null));
+    } else {
+      setTrialStatus(null);
+    }
+  };
+
   useEffect(() => {
     getSettings().then((s) => {
       setSettings(s);
     });
+    refreshSupabaseState();
   }, []);
 
   const updateSetting = async <K extends keyof UserSettings>(key: K, value: UserSettings[K]) => {
@@ -79,6 +108,27 @@ export const OptionsApp: React.FC = () => {
     const res = await testProviderConnection(settings.provider, settings);
     setTestResult(res);
     setIsTesting(false);
+  };
+
+  const getCurrentModelValue = (s: UserSettings): string => {
+    if (s.provider === 'custom') {
+      return s.customModel || getDefaultModelForProvider('custom');
+    }
+    if (isSnapyProvider(s.provider)) return '';
+    return (
+      s.selectedModels[s.provider as keyof UserSettings['selectedModels']] ||
+      getDefaultModelForProvider(s.provider)
+    );
+  };
+
+  const updateCurrentModelValue = (modelId: string) => {
+    if (!settings || isSnapyProvider(settings.provider)) return;
+    if (settings.provider === 'custom') {
+      updateSetting('customModel', modelId);
+    } else {
+      const updated = { ...settings.selectedModels, [settings.provider]: modelId };
+      updateSetting('selectedModels', updated);
+    }
   };
 
   const handleRunPlayground = async () => {
@@ -181,7 +231,7 @@ export const OptionsApp: React.FC = () => {
               <div>
                 <h2 className="text-base font-semibold text-white tracking-tight">AI Provider Configuration</h2>
                 <p className="text-xs text-white/50 mt-1 leading-relaxed">
-                  Choose your preferred AI brain. Use our built-in Demo mode for zero-setup testing, or connect your personal API key (BYOK) for direct provider access.
+                  Choose your preferred AI brain. Use Snapy AI for a 5-message/day free trial, or connect your own API key (BYOK) for unlimited access.
                 </p>
               </div>
 
@@ -195,10 +245,10 @@ export const OptionsApp: React.FC = () => {
                     badge: 'Real & Humanized',
                   },
                   {
-                    id: 'mock',
-                    name: 'Built-in Demo Mode',
-                    desc: 'Instant, realistic, offline-capable responses. Zero API key required.',
-                    badge: 'Ready to use',
+                    id: 'snapy',
+                    name: 'Snapy AI',
+                    desc: 'Built-in free trial AI (5 messages/day with account login). Zero API key required.',
+                    badge: 'Free Trial • 5/day',
                   },
                   {
                     id: 'openai',
@@ -225,7 +275,10 @@ export const OptionsApp: React.FC = () => {
                     badge: 'Local AI',
                   },
                 ].map((prov) => {
-                  const isSelected = settings.provider === prov.id;
+                  const isSelected =
+                    prov.id === 'snapy'
+                      ? isSnapyProvider(settings.provider)
+                      : settings.provider === prov.id;
                   return (
                     <div
                       key={prov.id}
@@ -253,8 +306,31 @@ export const OptionsApp: React.FC = () => {
                 })}
               </div>
 
+              {/* Snapy AI Account Login & Free Trial Status */}
+              {isSnapyProvider(settings.provider) && (
+                <div className="pt-4 border-t border-white/[0.08] space-y-4">
+                  <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
+                    Snapy AI Account & Free Trial (5/day)
+                  </h3>
+
+                  <SnapyAuthCard
+                    session={authSession}
+                    trialStatus={trialStatus}
+                    isBackendReady={isBackendReady}
+                    onAuthChange={(nextSession) => {
+                      setAuthSession(nextSession);
+                      if (nextSession) {
+                        getSupabaseDailyTrialStatus().then(setTrialStatus).catch(() => setTrialStatus(null));
+                      } else {
+                        setTrialStatus(null);
+                      }
+                    }}
+                  />
+                </div>
+              )}
+
               {/* Provider Key / Configuration Details */}
-              {settings.provider !== 'mock' && (
+              {!isSnapyProvider(settings.provider) && (
                 <div className="pt-4 border-t border-white/[0.08] space-y-4">
                   <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
                     {settings.provider.toUpperCase()} Settings
@@ -316,118 +392,47 @@ export const OptionsApp: React.FC = () => {
                   )}
 
                   {settings.provider === 'custom' && (
-                    <div className="space-y-3">
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-white/70">
-                          Server Endpoint URL
-                        </label>
-                        <input
-                          type="text"
-                          value={settings.customEndpoint}
-                          onChange={(e) => updateSetting('customEndpoint', e.target.value)}
-                          placeholder="http://localhost:11434/v1"
-                          className="w-full text-xs px-3.5 py-2.5 rounded-2xl border border-white/12 bg-black/70 font-mono text-white focus:outline-hidden"
-                        />
-                        <p className="text-[11px] text-white/40">
-                          Compatible with Ollama (http://localhost:11434/v1), LM Studio, vLLM, etc.
-                        </p>
-                      </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-white/70">
+                        Server Endpoint URL
+                      </label>
+                      <input
+                        type="text"
+                        value={settings.customEndpoint}
+                        onChange={(e) => updateSetting('customEndpoint', e.target.value)}
+                        placeholder="http://localhost:11434/v1"
+                        className="w-full text-xs px-3.5 py-2.5 rounded-2xl border border-white/12 bg-black/70 font-mono text-white focus:outline-hidden"
+                      />
+                      <p className="text-[11px] text-white/40">
+                        Compatible with Ollama (http://localhost:11434/v1), LM Studio, vLLM, etc.
+                      </p>
+                    </div>
+                  )}
 
-                      <div className="space-y-1">
+                  {/* Model Name Textbox (works for all providers & guests) */}
+                  {(() => {
+                    const providerKey = settings.provider as Exclude<ProviderType, 'mock'>;
+                    const currentModel = getCurrentModelValue(settings);
+                    const defaultModel = getDefaultModelForProvider(providerKey);
+
+                    return (
+                      <div className="space-y-1.5">
                         <label className="text-xs font-medium text-white/70">
                           Model Name
                         </label>
                         <input
                           type="text"
-                          value={settings.customModel}
-                          onChange={(e) => updateSetting('customModel', e.target.value)}
-                          placeholder="llama3:latest"
-                          className="w-full text-xs px-3.5 py-2.5 rounded-2xl border border-white/12 bg-black/70 font-mono text-white focus:outline-hidden"
+                          value={currentModel}
+                          onChange={(e) => updateCurrentModelValue(e.target.value)}
+                          placeholder={`Enter model ID (e.g. ${defaultModel})`}
+                          className="w-full text-xs px-3.5 py-2.5 rounded-2xl border border-white/12 bg-black/80 font-mono text-white placeholder:text-white/30 focus:border-white/35 focus:outline-hidden"
                         />
+                        <p className="text-[11px] text-white/40">
+                          Enter any model ID supported by your key (Default: {defaultModel}).
+                        </p>
                       </div>
-                    </div>
-                  )}
-
-                  {/* Model Selector */}
-                  {settings.provider === 'nararouter' && (
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-white/70">
-                        NaraRouter Model
-                      </label>
-                      <input
-                        type="text"
-                        value={settings.selectedModels.nararouter || 'auto/bynara'}
-                        onChange={(e) => {
-                          const updated = { ...settings.selectedModels, nararouter: e.target.value };
-                          updateSetting('selectedModels', updated);
-                        }}
-                        placeholder="auto/bynara"
-                        className="w-full text-xs px-3.5 py-2.5 rounded-2xl border border-white/12 bg-black/80 font-mono text-white focus:outline-hidden"
-                      />
-                      <p className="text-[11px] text-white/40">
-                        Endpoint: https://router.bynara.id/v1/chat/completions (Default: auto/bynara).
-                      </p>
-                    </div>
-                  )}
-
-                  {settings.provider === 'openai' && (
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-white/70">
-                        OpenAI Model
-                      </label>
-                      <select
-                        value={settings.selectedModels.openai}
-                        onChange={(e) => {
-                          const updated = { ...settings.selectedModels, openai: e.target.value };
-                          updateSetting('selectedModels', updated);
-                        }}
-                        className="w-full text-xs px-3.5 py-2 rounded-2xl border border-white/12 bg-black/80 text-white focus:outline-hidden"
-                      >
-                        <option value="gpt-4o-mini">gpt-4o-mini (Fast, highly cost-effective - Recommended)</option>
-                        <option value="gpt-4o">gpt-4o (Most intelligent)</option>
-                        <option value="gpt-3.5-turbo">gpt-3.5-turbo (Legacy)</option>
-                      </select>
-                    </div>
-                  )}
-
-                  {settings.provider === 'gemini' && (
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-white/70">
-                        Gemini Model
-                      </label>
-                      <select
-                        value={settings.selectedModels.gemini}
-                        onChange={(e) => {
-                          const updated = { ...settings.selectedModels, gemini: e.target.value };
-                          updateSetting('selectedModels', updated);
-                        }}
-                        className="w-full text-xs px-3.5 py-2 rounded-2xl border border-white/12 bg-black/80 text-white focus:outline-hidden"
-                      >
-                        <option value="gemini-1.5-flash">gemini-1.5-flash (Super fast - Recommended)</option>
-                        <option value="gemini-1.5-pro">gemini-1.5-pro (Advanced reasoning)</option>
-                        <option value="gemini-2.0-flash">gemini-2.0-flash (Latest preview)</option>
-                      </select>
-                    </div>
-                  )}
-
-                  {settings.provider === 'anthropic' && (
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-white/70">
-                        Claude Model
-                      </label>
-                      <select
-                        value={settings.selectedModels.anthropic}
-                        onChange={(e) => {
-                          const updated = { ...settings.selectedModels, anthropic: e.target.value };
-                          updateSetting('selectedModels', updated);
-                        }}
-                        className="w-full text-xs px-3.5 py-2 rounded-2xl border border-white/12 bg-black/80 text-white focus:outline-hidden"
-                      >
-                        <option value="claude-3-5-haiku-20241022">claude-3-5-haiku (Lightning fast - Recommended)</option>
-                        <option value="claude-3-5-sonnet-20241022">claude-3-5-sonnet (Highest nuance)</option>
-                      </select>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
               )}
 
@@ -519,11 +524,11 @@ export const OptionsApp: React.FC = () => {
                 <label className="text-[11px] font-medium text-white/50 uppercase tracking-wider">
                   Default Length
                 </label>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   {[
-                    { id: 'short', name: 'Short', desc: '1 to 2 crisp, high-impact sentences' },
-                    { id: 'balanced', name: 'Balanced', desc: '1 to 2 paragraphs with standard detail' },
-                    { id: 'detailed', name: 'Detailed', desc: 'Comprehensive, structured reply' },
+                    { id: 'short', name: 'Short', desc: '1 to 2 crisp, direct sentences' },
+                    { id: 'balanced', name: 'Balanced', desc: 'Natural, concise reply with only what is needed' },
+                    // { id: 'detailed', name: 'Detailed', desc: 'Comprehensive, structured reply' },
                   ].map((len) => (
                     <div
                       key={len.id}
@@ -550,17 +555,15 @@ export const OptionsApp: React.FC = () => {
                 <label className="text-[11px] font-medium text-white/50 uppercase tracking-wider">
                   Default Output Language
                 </label>
-                <select
-                  value={settings.defaultLanguage}
-                  onChange={(e) => updateSetting('defaultLanguage', e.target.value)}
-                  className="w-full sm:w-64 text-xs px-3.5 py-2 rounded-2xl border border-white/12 bg-black/80 text-white focus:outline-hidden"
-                >
-                  {SUPPORTED_LANGUAGES.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-full sm:w-64">
+                  <SelectPicker
+                    value={settings.defaultLanguage}
+                    onChange={(val) => updateSetting('defaultLanguage', val)}
+                    options={SUPPORTED_LANGUAGES.map((l) => ({ value: l, label: l }))}
+                    searchable
+                    size="md"
+                  />
+                </div>
                 <p className="text-[11px] text-white/40">
                   Auto matches the language of the incoming message.
                 </p>
@@ -569,11 +572,10 @@ export const OptionsApp: React.FC = () => {
               {/* UI Toggles */}
               <div className="pt-4 border-t border-white/[0.08] space-y-4">
                 <label className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
+                  <ToggleSwitch
                     checked={settings.floatingActionEnabled}
-                    onChange={(e) => updateSetting('floatingActionEnabled', e.target.checked)}
-                    className="mt-1 w-4 h-4 rounded text-white focus:ring-0"
+                    onChange={(val) => updateSetting('floatingActionEnabled', val)}
+                    ariaLabel="Show floating quick action capsule"
                   />
                   <div>
                     <span className="font-medium text-xs text-white">
@@ -586,11 +588,10 @@ export const OptionsApp: React.FC = () => {
                 </label>
 
                 <label className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
+                  <ToggleSwitch
                     checked={settings.autoCopy}
-                    onChange={(e) => updateSetting('autoCopy', e.target.checked)}
-                    className="mt-1 w-4 h-4 rounded text-white focus:ring-0"
+                    onChange={(val) => updateSetting('autoCopy', val)}
+                    ariaLabel="Auto-copy drafts to clipboard"
                   />
                   <div>
                     <span className="font-medium text-xs text-white">
@@ -603,11 +604,10 @@ export const OptionsApp: React.FC = () => {
                 </label>
 
                 <label className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
+                  <ToggleSwitch
                     checked={settings.autoGenerateOnQuestion ?? true}
-                    onChange={(e) => updateSetting('autoGenerateOnQuestion', e.target.checked)}
-                    className="mt-1 w-4 h-4 rounded text-white focus:ring-0"
+                    onChange={(val) => updateSetting('autoGenerateOnQuestion', val)}
+                    ariaLabel="Auto-answer detected questions"
                   />
                   <div>
                     <span className="font-medium text-xs text-white flex items-center gap-1.5">
@@ -623,11 +623,10 @@ export const OptionsApp: React.FC = () => {
                 </label>
 
                 <label className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
+                  <ToggleSwitch
                     checked={settings.detectCopiedQuestions ?? true}
-                    onChange={(e) => updateSetting('detectCopiedQuestions', e.target.checked)}
-                    className="mt-1 w-4 h-4 rounded text-white focus:ring-0"
+                    onChange={(val) => updateSetting('detectCopiedQuestions', val)}
+                    ariaLabel="Detect copied questions"
                   />
                   <div>
                     <span className="font-medium text-xs text-white flex items-center gap-1.5">
@@ -688,11 +687,10 @@ export const OptionsApp: React.FC = () => {
               {/* History Toggle */}
               <div className="pt-4 border-t border-white/[0.08] space-y-4">
                 <label className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
+                  <ToggleSwitch
                     checked={settings.historyEnabled}
-                    onChange={(e) => updateSetting('historyEnabled', e.target.checked)}
-                    className="mt-1 w-4 h-4 rounded text-white focus:ring-0"
+                    onChange={(val) => updateSetting('historyEnabled', val)}
+                    ariaLabel="Save recent draft history locally"
                   />
                   <div>
                     <span className="font-medium text-xs text-white">

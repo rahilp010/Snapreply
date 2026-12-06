@@ -25,7 +25,7 @@ export const OnboardingApp: React.FC = () => {
   const [settings, setSettings] = useState<UserSettings | null>(null);
 
   // Setup state
-  const [selectedProvider, setSelectedProvider] = useState<ProviderType>('mock');
+  const [selectedProvider, setSelectedProvider] = useState<ProviderType>('snapy');
   const [apiKey, setApiKey] = useState('');
   const [defaultTone, setDefaultTone] = useState<TonePreset>('friendly');
 
@@ -42,7 +42,7 @@ export const OnboardingApp: React.FC = () => {
   useEffect(() => {
     getSettings().then((s) => {
       setSettings(s);
-      setSelectedProvider(s.provider || 'mock');
+      setSelectedProvider(s.provider === 'mock' ? 'snapy' : s.provider || 'snapy');
       setDefaultTone(s.defaultTone || 'friendly');
     });
   }, []);
@@ -81,7 +81,7 @@ export const OnboardingApp: React.FC = () => {
   const handleFinish = async () => {
     if (!settings) return;
     const updatedKeys = { ...settings.apiKeys };
-    if (selectedProvider !== 'mock' && selectedProvider !== 'custom') {
+    if (selectedProvider !== 'snapy' && selectedProvider !== 'mock' && selectedProvider !== 'custom') {
       updatedKeys[selectedProvider as keyof typeof updatedKeys] = apiKey;
     }
 
@@ -304,24 +304,24 @@ export const OnboardingApp: React.FC = () => {
               </div>
 
               <div
-                onClick={() => setSelectedProvider('mock')}
+                onClick={() => setSelectedProvider('snapy')}
                 className={`p-4 rounded-2xl border cursor-pointer transition-all ${
-                  selectedProvider === 'mock'
+                  selectedProvider === 'snapy' || selectedProvider === 'mock'
                     ? 'border-white/40 bg-white/[0.09] shadow-sm ring-1 ring-white/20'
                     : 'border-white/[0.08] hover:border-white/20 bg-white/[0.03]'
                 }`}
               >
                 <div className="flex items-center justify-between mb-1">
                   <span className="font-semibold text-xs text-white flex items-center gap-2">
-                    <ModelIcon provider="mock" size={18} />
-                    Built-in Demo Engine (Fastest)
+                    <ModelIcon provider="snapy" size={18} />
+                    Snapy AI (Free Trial • 5/day)
                   </span>
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800">
-                    No Key Needed
+                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800">
+                    5 Free / Day
                   </span>
                 </div>
                 <p className="text-xs text-white/50">
-                  Try all features immediately without entering an API key. Great for getting started in 10 seconds!
+                  Built-in free trial AI with user login (5 messages/day). Or plug in your own API key for unlimited use.
                 </p>
               </div>
 
@@ -358,7 +358,7 @@ export const OnboardingApp: React.FC = () => {
                 <div className="flex items-center justify-between mb-1">
                   <span className="font-semibold text-xs text-white flex items-center gap-2">
                     <ModelIcon provider="gemini" size={18} />
-                    Google Gemini (1.5 Flash)
+                    Google Gemini
                   </span>
                   <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/[0.08] text-white/70">
                     Generous Free Tier
@@ -370,7 +370,7 @@ export const OnboardingApp: React.FC = () => {
               </div>
             </div>
 
-            {selectedProvider !== 'mock' && (
+            {selectedProvider !== 'snapy' && selectedProvider !== 'mock' && (
               <div className="pt-3 border-t border-white/[0.08] space-y-1.5 animate-slide-down">
                 <label className="text-xs font-medium text-white/70 flex items-center gap-1.5">
                   <Key className="w-3.5 h-3.5 text-white/70" />

@@ -8,7 +8,7 @@ export async function geminiGenerate(req: GenerateRequest, settings: UserSetting
     throw new Error('Google Gemini API Key is missing. Please add your API key in SnapReply Settings.');
   }
 
-  const model = settings.selectedModels.gemini || 'gemini-1.5-flash';
+  const model = (settings.selectedModels.gemini || 'gemini-1.5-flash').trim().replace(/^models\//, '');
   const { systemPrompt, userPrompt } = buildPrompt(req);
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -27,7 +27,7 @@ export async function geminiGenerate(req: GenerateRequest, settings: UserSetting
       ],
       generationConfig: {
         temperature: 0.7,
-        maxOutputTokens: 600,
+        maxOutputTokens: 2048,
       },
     }),
   });
@@ -43,9 +43,27 @@ export async function geminiGenerate(req: GenerateRequest, settings: UserSetting
   }
 
   const data = await response.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+  const blockReason = data?.promptFeedback?.blockReason;
+  if (blockReason) {
+    throw new Error(`Gemini blocked the request (${blockReason}). Try rephrasing.`);
+  }
+
+  const candidate = data?.candidates?.[0];
+  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+  const text = parts
+    .filter((p: { thought?: boolean; text?: string }) => !p.thought && typeof p.text === 'string')
+    .map((p: { text: string }) => p.text)
+    .join('')
+    .trim();
 
   if (!text) {
+    const finishReason = candidate?.finishReason;
+    if (finishReason === 'MAX_TOKENS') {
+      throw new Error('Gemini ran out of tokens before replying. Try a shorter input or switch model.');
+    }
+    if (finishReason && finishReason !== 'STOP') {
+      throw new Error(`Gemini stopped early (${finishReason}). Please try again.`);
+    }
     throw new Error('Received empty response from Gemini. Please try again.');
   }
 

@@ -13,7 +13,7 @@ export async function mockGenerate(req: GenerateRequest): Promise<GenerateRespon
   const text = req.selectedText.trim();
   const intent = req.userIntent?.trim() || '';
   const tone: TonePreset = req.tone || 'friendly';
-  const length = req.length || 'balanced';
+  const length = req.length || 'short';
   const action = req.action || 'reply';
 
   let result = '';
